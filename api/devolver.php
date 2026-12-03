@@ -34,11 +34,13 @@ $res = $stmt->get_result();
 if ($fila = $res->fetch_assoc()) {
     $solicitud_id = (int)$fila['id'];
     $proyector_id = (int)$fila['proyector_id'];
-    $ahora = date("Y-m-d H:i:s");
+    
+    $fechaAhora = date("Y-m-d");
+    $horaAhora = date("H:i:s");
 
-    // 1. Marcar la solicitud como Devuelta y registrar fecha/hora
-    $updSol = $conexion->prepare("UPDATE solicitudes SET estado = 'Devuelta', fecha_devolucion = ? WHERE id = ?");
-    $updSol->bind_param("si", $ahora, $solicitud_id);
+    // 1. Marcar como Devuelta y guardar fecha_devolucion y hora_devolucion por separado
+    $updSol = $conexion->prepare("UPDATE solicitudes SET estado = 'Devuelta', fecha_devolucion = ?, hora_devolucion = ? WHERE id = ?");
+    $updSol->bind_param("ssi", $fechaAhora, $horaAhora, $solicitud_id);
     $updSol->execute();
     $updSol->close();
 
