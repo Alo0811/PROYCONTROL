@@ -2,6 +2,13 @@
 ini_set('display_errors', 0);
 header('Content-Type: application/json; charset=utf-8');
 
+register_shutdown_function(function () {
+    $error = error_get_last();
+    if ($error && in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR])) {
+        echo json_encode(["status" => "error", "message" => "Error PHP: " . $error['message']]);
+    }
+});
+
 if (file_exists("../config/conexion.php")) {
     include("../config/conexion.php");
 } elseif (file_exists("../conexion.php")) {
@@ -15,12 +22,11 @@ $solicitud_id = isset($_POST['solicitud_id']) ? (int)$_POST['solicitud_id'] : 0;
 $accion = trim($_POST['accion'] ?? '');
 
 if ($solicitud_id <= 0 || empty($accion)) {
-    echo json_encode(["status" => "error", "message" => "Datos incompletos"]);
+    echo json_encode(["status" => "error", "message" => "Datos incompletos (id=$solicitud_id, accion=$accion)"]);
     exit();
 }
 
 if (strcasecmp($accion, "Eliminar") === 0) {
-    // Liberar el proyector antes de eliminar la solicitud por si estaba ocupado
     $conexion->query("UPDATE proyectores p INNER JOIN solicitudes s ON p.id = s.proyector_id SET p.estado = 'Disponible' WHERE s.id = $solicitud_id");
 
     $stmt = $conexion->prepare("DELETE FROM solicitudes WHERE id = ?");
