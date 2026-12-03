@@ -36,37 +36,35 @@ if (!isset($_FILES['credencial']) || $_FILES['credencial']['error'] !== UPLOAD_E
     exit();
 }
 
-$carpetaDestino = "../uploads/credenciales/";
-if (!is_dir($carpetaDestino)) {
-    @mkdir($carpetaDestino, 0777, true);
+$contenidoBinario = file_get_contents($_FILES['credencial']['tmp_name']);
+if ($contenidoBinario === false) {
+    echo json_encode(["status" => "error", "message" => "No se pudo leer la imagen subida"]);
+    exit();
 }
 
-$rutaRelativa = "uploads/credenciales/" . time() . "_" . basename($_FILES['credencial']['name']);
-$rutaFisica = "../" . $rutaRelativa;
+$tipoMime = mime_content_type($_FILES['credencial']['tmp_name']) ?: 'image/jpeg';
+$credencialBase64 = "data:" . $tipoMime . ";base64," . base64_encode($contenidoBinario);
 
-if (move_uploaded_file($_FILES['credencial']['tmp_name'], $rutaFisica)) {
-    $stmt = $conexion->prepare("INSERT INTO usuarios (nombre, rol, salon, carrera, correo, password, credencial) VALUES (?, ?, ?, ?, ?, ?, ?)");
-    if (!$stmt) {
-        echo json_encode(["status" => "error", "message" => "Error SQL prepare: " . $conexion->error]);
-        exit();
-    }
-    $stmt->bind_param("sssssss", $nombre, $rol, $salon, $carrera, $correo, $password, $rutaRelativa);
+$stmt = $conexion->prepare("INSERT INTO usuarios (nombre, rol, salon, carrera, correo, password, credencial) VALUES (?, ?, ?, ?, ?, ?, ?)");
+if (!$stmt) {
+    echo json_encode(["status" => "error", "message" => "Error SQL prepare: " . $conexion->error]);
+    exit();
+}
 
-    if ($stmt->execute()) {
-        echo json_encode([
-            "status" => "success",
-            "message" => "Registro exitoso",
-            "usuario_id" => $conexion->insert_id,
-            "nombre" => $nombre,
-            "rol" => $rol
-        ]);
-    } else {
-        echo json_encode(["status" => "error", "message" => "Error BD: " . $stmt->error]);
-    }
-    $stmt->close();
+$stmt->bind_param("sssssss", $nombre, $rol, $salon, $carrera, $correo, $password, $credencialBase64);
+
+if ($stmt->execute()) {
+    echo json_encode([
+        "status" => "success",
+        "message" => "Registro exitoso",
+        "usuario_id" => $conexion->insert_id,
+        "nombre" => $nombre,
+        "rol" => $rol
+    ]);
 } else {
-    echo json_encode(["status" => "error", "message" => "No se pudo mover la imagen a $rutaFisica"]);
+    echo json_encode(["status" => "error", "message" => "Error BD: " . $stmt->error]);
 }
 
+$stmt->close();
 $conexion->close();
 ?>
