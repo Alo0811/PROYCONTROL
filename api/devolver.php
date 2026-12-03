@@ -20,11 +20,11 @@ if ($usuario_id <= 0) {
 }
 
 try {
-    // Buscar la solicitud Aprobada más reciente sin devolución registrada
+    // Buscar la solicitud Aprobada más reciente donde fecha_devolucion sea NULL
     $sqlBuscar = "SELECT * FROM solicitudes 
                   WHERE usuario_id = ? 
                   AND estado = 'Aprobada' 
-                  AND (fecha_devolucion IS NULL OR fecha_devolucion = '' OR fecha_devolucion = 'Pendiente')
+                  AND fecha_devolucion IS NULL
                   ORDER BY id DESC LIMIT 1";
 
     $stmt = $conexion->prepare($sqlBuscar);
@@ -39,7 +39,7 @@ try {
         $fechaAhora = date("Y-m-d");
         $horaAhora = date("H:i:s");
 
-        // 1. Guardar fecha_devolucion y hora_devolucion (sin tocar el ENUM de estado para evitar error 500)
+        // 1. Guardar fecha_devolucion y hora_devolucion
         $updSol = $conexion->prepare("UPDATE solicitudes SET fecha_devolucion = ?, hora_devolucion = ? WHERE id = ?");
         $updSol->bind_param("ssi", $fechaAhora, $horaAhora, $solicitud_id);
         $updSol->execute();
