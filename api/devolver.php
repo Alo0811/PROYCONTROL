@@ -19,50 +19,58 @@ if ($usuario_id <= 0) {
     exit();
 }
 
-// Buscar la solicitud Aprobada más reciente de este usuario que aún no haya sido devuelta
-$sqlBuscar = "SELECT id, proyector_id FROM solicitudes 
-              WHERE usuario_id = ? 
-              AND estado = 'Aprobada' 
-              AND (fecha_devolucion IS NULL OR fecha_devolucion = '' OR fecha_devolucion = 'Pendiente')
-              ORDER BY id DESC LIMIT 1";
+try {
+    // Buscar la solicitud Aprobada más reciente sin devolución registrada
+    $sqlBuscar = "SELECT * FROM solicitudes 
+                  WHERE usuario_id = ? 
+                  AND estado = 'Aprobada' 
+                  AND (fecha_devolucion IS NULL OR fecha_devolucion = '' OR fecha_devolucion = 'Pendiente')
+                  ORDER BY id DESC LIMIT 1";
 
-$stmt = $conexion->prepare($sqlBuscar);
-$stmt->bind_param("i", $usuario_id);
-$stmt->execute();
-$res = $stmt->get_result();
+    $stmt = $conexion->prepare($sqlBuscar);
+    $stmt->bind_param("i", $usuario_id);
+    $stmt->execute();
+    $res = $stmt->get_result();
 
-if ($fila = $res->fetch_assoc()) {
-    $solicitud_id = (int)$fila['id'];
-    $proyector_id = (int)$fila['proyector_id'];
-    
-    $fechaAhora = date("Y-m-d");
-    $horaAhora = date("H:i:s");
+    if ($fila = $res->fetch_assoc()) {
+        $solicitud_id = (int)$fila['id'];
+        $proyector_id = isset($fila['proyector_id']) ? (int)$fila['proyector_id'] : 0;
 
-    // 1. Marcar como Devuelta y guardar fecha_devolucion y hora_devolucion por separado
-    $updSol = $conexion->prepare("UPDATE solicitudes SET estado = 'Devuelta', fecha_devolucion = ?, hora_devolucion = ? WHERE id = ?");
-    $updSol->bind_param("ssi", $fechaAhora, $horaAhora, $solicitud_id);
-    $updSol->execute();
-    $updSol->close();
+        $fechaAhora = date("Y-m-d");
+        $horaAhora = date("H:i:s");
 
-    // 2. Liberar el proyector para que vuelva a estar Disponible
-    if ($proyector_id > 0) {
-        $updProy = $conexion->prepare("UPDATE proyectores SET estado = 'Disponible' WHERE id = ?");
-        $updProy->bind_param("i", $proyector_id);
-        $updProy->execute();
-        $updProy->close();
+        // 1. Guardar fecha_devolucion y hora_devolucion (sin tocar el ENUM de estado para evitar error 500)
+        $updSol = $conexion->prepare("UPDATE solicitudes SET fecha_devolucion = ?, hora_devolucion = ? WHERE id = ?");
+        $updSol->bind_param("ssi", $fechaAhora, $horaAhora, $solicitud_id);
+        $updSol->execute();
+        $updSol->close();
+
+        // 2. Liberar el proyector a Disponible si tiene proyector_id
+        if ($proyector_id > 0) {
+            $updProy = $conexion->prepare("UPDATE proyectores SET estado = 'Disponible' WHERE id = ?");
+            $updProy->bind_param("i", $proyector_id);
+            $updProy->execute();
+            $updProy->close();
+        }
+
+        echo json_encode([
+            "status" => "success",
+            "message" => "Proyector devuelto correctamente"
+        ]);
+    } else {
+        echo json_encode([
+            "status" => "error",
+            "message" => "No tienes proyectores pendientes por devolver"
+        ]);
     }
 
-    echo json_encode([
-        "status" => "success",
-        "message" => "Proyector devuelto correctamente"
-    ]);
-} else {
+    $stmt->close();
+} catch (Throwable $e) {
     echo json_encode([
         "status" => "error",
-        "message" => "No tienes proyectores pendientes por devolver"
+        "message" => "Error BD: " . $e->getMessage()
     ]);
 }
 
-$stmt->close();
 $conexion->close();
 ?>
